@@ -489,6 +489,10 @@ img,svg{display:block;max-width:100%}
 .prop-chip .thumb{width:32px;height:32px}
 .prop-chip .nm{font-size:9px;font-weight:800;color:var(--muted);text-align:center;line-height:1.2}
 .char-box{display:flex;gap:11px;align-items:flex-start}
+.gender-toggle{display:flex;gap:6px;margin:0 0 9px}
+.gender-btn{flex:1;display:flex;align-items:center;justify-content:center;gap:5px;padding:8px 6px;border-radius:11px;border:1px solid var(--line);background:#0e1729;color:var(--muted);font-size:11.5px;font-weight:800;-webkit-tap-highlight-color:transparent}
+.gender-btn .gi{font-size:14px;line-height:1;opacity:.9}
+.gender-btn.active{border-color:var(--gold);background:#2a2110;color:#ffe6a3;box-shadow:inset 0 0 0 1px rgba(255,201,60,.25)}
 .char-preview{width:96px;height:126px;flex:0 0 auto;border-radius:13px;border:1px solid var(--line);background:radial-gradient(80px 64px at 50% 78%,rgba(255,201,60,.14),transparent 70%),#0b1424;display:grid;place-items:center;padding:7px}
 .char-preview svg{width:100%;height:100%}
 .char-opts{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
@@ -1143,7 +1147,7 @@ function sampleData() {
   const members = [
     mk('m-yerim', '예림', 'leader', 'classic', 'night',
       { s1: 'crate', s2: 'chair', s3: 'campfire', s4: 'cat', s7: 'trophy', s8: 'neon' },
-      { hat: 'beanie', outfit: 'tracksuit', face: 'smile', item: 'chicken', color: '#ffd23f', posX: 48.2, posY: 65.2, bestAimScore: 2410, bestAimMs: 398, bestAimAcc: 88 },
+      { hat: 'beanie', outfit: 'tracksuit', face: 'smile', item: 'chicken', color: '#ffd23f', gender: 'f', posX: 48.2, posY: 65.2, bestAimScore: 2410, bestAimMs: 398, bestAimAcc: 88 },
       '오늘 9시 스쿼드 구함! 🍗', -40),
     mk('m-oni', '오니대장', 'officer', 'neon', 'neon',
       { s1: 'airdrop', s5: 'helmet', s3: 'campfire', s4: 'chair', s8: 'neon' },
@@ -1421,7 +1425,7 @@ const Store = {
     if (nick.length < 2) return Promise.reject(new Error('닉네임은 2자 이상으로 적어 주세요.'));
     const row = {
       nickname: nick, role: 'member', house_theme: 'classic', house_bg: 'night', props: {},
-      character: { hat: 'none', outfit: 'tracksuit', face: 'smile', item: 'none', color: '#ffd23f' },
+      character: { hat: 'none', outfit: 'tracksuit', face: 'smile', item: 'none', color: '#ffd23f', gender: 'm' },
       status_msg: ''
     };
     if (!LIVE) {
@@ -2037,20 +2041,26 @@ const CH_ITEMS = [
   { id: 'drink', name: '에너지드링크' },
   { id: 'chicken', name: '치킨' }
 ];
+const CH_GENDERS = [
+  { id: 'f', name: '여캐' },
+  { id: 'm', name: '남캐' }
+];
 const CH_COLORS = ['#ffd23f', '#e8524a', '#4a8fe8', '#5fbf72', '#8b6bd9', '#f0f0f0'];
-const CH_HAT_MAP = {}, CH_OUTFIT_MAP = {}, CH_FACE_MAP = {}, CH_ITEM_MAP = {};
+const CH_HAT_MAP = {}, CH_OUTFIT_MAP = {}, CH_FACE_MAP = {}, CH_ITEM_MAP = {}, CH_GENDER_MAP = {};
+CH_GENDERS.forEach(function (x) { CH_GENDER_MAP[x.id] = x; });
 CH_HATS.forEach(function (x) { CH_HAT_MAP[x.id] = x; });
 CH_OUTFITS.forEach(function (x) { CH_OUTFIT_MAP[x.id] = x; });
 CH_FACES.forEach(function (x) { CH_FACE_MAP[x.id] = x; });
 CH_ITEMS.forEach(function (x) { CH_ITEM_MAP[x.id] = x; });
 
 function sanitizeCharacter(raw) {
-  const out = { hat: 'none', outfit: 'tracksuit', face: 'smile', item: 'none', color: '#ffd23f' };
+  const out = { hat: 'none', outfit: 'tracksuit', face: 'smile', item: 'none', color: '#ffd23f', gender: 'm' };
   if (raw && typeof raw === 'object') {
     if (CH_HAT_MAP[raw.hat]) out.hat = raw.hat;
     if (CH_OUTFIT_MAP[raw.outfit]) out.outfit = raw.outfit;
     if (CH_FACE_MAP[raw.face]) out.face = raw.face;
     if (CH_ITEM_MAP[raw.item]) out.item = raw.item;
+    if (CH_GENDER_MAP[raw.gender]) out.gender = raw.gender;
     if (typeof raw.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.color)) out.color = raw.color.toLowerCase();
   }
   return out;
@@ -2167,6 +2177,7 @@ function characterGroup(raw) {
 
   /* ---- 머리 ---- */
   if (c.hat === 'ghillie') p.push(ghillieBack());
+  if (c.gender === 'f') p.splice(1, 0, femBackHair(hair, hairL));   /* 몸 뒤로 깔리는 긴 머리 */
   p.push('<ellipse cx="0" cy="-56" rx="21.2" ry="20.2" fill="' + (c.hat === 'ghillie' ? '#5d6d3d' : hair) + '"/>');
   p.push('<ellipse cx="-7.4" cy="-50.6" rx="12.4" ry="10.4" fill="#ffffff" opacity="0.06"/>');
   p.push('<ellipse cx="0" cy="-56" rx="19.6" ry="18.6" fill="' + skin + '"/>');
@@ -2182,6 +2193,7 @@ function characterGroup(raw) {
   if (c.face === 'smile') {
     charEye(p, -7.6, -52.6, 1);
     charEye(p, 7.6, -52.6, 1);
+    if (c.gender === 'f') { charLash(p, -7.6, -52.6, -1, 1); charLash(p, 7.6, -52.6, 1, 1); }
     p.push(charSparkle(-15.8, -58.6, 1.5, 0.85));
     p.push('<path d="M-3.2 -44.6 q3.2 3.8 6.4 0" stroke="#b5624c" stroke-width="1.7" fill="none" stroke-linecap="round"/>');
     p.push('<path d="M-1.6 -44.2 q1.6 1.4 3.2 0" fill="#ff8f9a" opacity="0.65"/>');
@@ -2192,11 +2204,13 @@ function characterGroup(raw) {
   } else if (c.face === 'chic') {
     charEye(p, -7.6, -52.6, 0.94);
     charEye(p, 7.6, -52.6, 0.94);
+    if (c.gender === 'f') { charLash(p, -7.6, -52.6, -1, 0.94); charLash(p, 7.6, -52.6, 1, 0.94); }
     p.push('<path d="M-12.6 -54.4 q4 -1.8 8 0 M4.6 -54.4 q4 -1.8 8 0" stroke="' + hair + '" stroke-width="1.4" fill="none" stroke-linecap="round" opacity="0.55"/>');
     p.push('<path d="M-2.6 -44.4 h5.2" stroke="#b5624c" stroke-width="1.6" stroke-linecap="round"/>');
     p.push('<path d="M-1 -47.6 q1 -0.9 2 0" stroke="' + skinD + '" stroke-width="0.8" fill="none" stroke-linecap="round"/>');
   } else if (c.face === 'wink') {
     charEye(p, -7.6, -52.6, 1);
+    if (c.gender === 'f') charLash(p, -7.6, -52.6, -1, 1);
     p.push('<path d="M3.6 -53 q4 -3 8 0.4" stroke="#241c2e" stroke-width="2.1" fill="none" stroke-linecap="round"/>');
     p.push('<path d="M-3.6 -44.4 q3.6 4.4 7.2 0" stroke="#b5624c" stroke-width="1.7" fill="none" stroke-linecap="round"/>');
     p.push('<ellipse cx="15" cy="-45.4" rx="4.4" ry="2.8" fill="#ff8095" opacity="0.5"/>');
@@ -2206,11 +2220,23 @@ function characterGroup(raw) {
   /* ---- 앞머리 ---- */
   const hatCovers = (c.hat === 'lvl3' || c.hat === 'ghillie');
   if (!hatCovers) {
-    p.push('<path d="M-19.8 -58 C-21.6 -71.4 -12.4 -79.4 0 -79.2 C12.4 -79.4 21.6 -71.4 19.8 -58' +
-      ' C16.8 -62.4 13.6 -60.4 11.4 -64.8 C8.4 -59.4 4.4 -60.2 1.8 -65.2 C-1 -60 -5 -59.8 -7.8 -64.6 C-10.6 -60.2 -16.4 -62.4 -19.8 -58 Z" fill="' + hair + '"/>');
-    p.push('<path d="M-11.6 -74.6 q6 -4 13 -2.6" stroke="' + hairL + '" stroke-width="2.4" fill="none" stroke-linecap="round" opacity="0.7"/>');
-    p.push('<path d="M-19.6 -57 q-2 6.6 0.2 12 q3.4 -2.8 2.8 -8.8 z" fill="' + hair + '"/>');
-    p.push('<path d="M19.6 -57 q2 6.6 -0.2 12 q-3.4 -2.8 -2.8 -8.8 z" fill="' + hair + '"/>');
+    if (c.gender === 'f') {
+      /* 여캐 — 길게 내려오는 앞머리 + 볼 옆 잔머리 */
+      p.push('<path d="M-20.6 -57.6 C-22.6 -72.4 -12.8 -81.8 0 -81.8 C12.8 -81.8 22.6 -72.4 20.6 -57.6' +
+        ' C17.6 -63.4 13.4 -62.2 10.4 -67.6 C6.6 -61.4 2.8 -61.8 0 -67 C-2.8 -61.8 -6.6 -61.4 -10.4 -67.6' +
+        ' C-13.4 -62.2 -17.6 -63.4 -20.6 -57.6 Z" fill="' + hair + '"/>');
+      p.push('<path d="M-13.8 -76.2 q7 -4 14 -1.6" stroke="' + hairL + '" stroke-width="2.2" fill="none" stroke-linecap="round" opacity="0.6"/>');
+      p.push('<path d="M-20.8 -59.6 C-23.8 -48 -23.4 -35.6 -21.2 -27.2 C-18.2 -29.2 -17.2 -37.6 -17.8 -47.6 Z" fill="' + hair + '"/>');
+      p.push('<path d="M20.8 -59.6 C23.8 -48 23.4 -35.6 21.2 -27.2 C18.2 -29.2 17.2 -37.6 17.8 -47.6 Z" fill="' + hair + '"/>');
+      p.push('<path d="M-20.4 -52.4 q-1.6 8 -0.8 14 M20.4 -52.4 q1.6 8 0.8 14" stroke="' + hairL + '" stroke-width="1.5" fill="none" stroke-linecap="round" opacity="0.4"/>');
+    } else {
+      /* 남캐 — 짧은 숏컷 앞머리 */
+      p.push('<path d="M-19.8 -58 C-21.6 -71.4 -12.4 -79.4 0 -79.2 C12.4 -79.4 21.6 -71.4 19.8 -58' +
+        ' C16.8 -62.4 13.6 -60.4 11.4 -64.8 C8.4 -59.4 4.4 -60.2 1.8 -65.2 C-1 -60 -5 -59.8 -7.8 -64.6 C-10.6 -60.2 -16.4 -62.4 -19.8 -58 Z" fill="' + hair + '"/>');
+      p.push('<path d="M-11.6 -74.6 q6 -4 13 -2.6" stroke="' + hairL + '" stroke-width="2.4" fill="none" stroke-linecap="round" opacity="0.7"/>');
+      p.push('<path d="M-19.6 -57 q-2 6.6 0.2 12 q3.4 -2.8 2.8 -8.8 z" fill="' + hair + '"/>');
+      p.push('<path d="M19.6 -57 q2 6.6 -0.2 12 q-3.4 -2.8 -2.8 -8.8 z" fill="' + hair + '"/>');
+    }
   }
 
   /* ---- 모자 ---- */
@@ -2301,6 +2327,27 @@ function charEye(p, x, y, s) {
   p.push('<circle cx="' + (x - 1.7) + '" cy="' + (y - 2.3) + '" r="' + (2.2 * s) + '" fill="#ffffff"/>');
   p.push('<circle cx="' + (x + 1.8) + '" cy="' + (y + 2.2) + '" r="' + (1 * s) + '" fill="#ffffff" opacity="0.9"/>');
   p.push('<ellipse cx="' + x + '" cy="' + (y - 6.4) + '" rx="' + (5.2 * s) + '" ry="' + (1.7 * s) + '" fill="' + '#ffffff' + '" opacity="0.16"/>');
+}
+
+/* 여캐 — 머리 뒤로 길게 내려오는 머리 (얼굴보다 먼저 그림) */
+function femBackHair(hair, hairL) {
+  return '<path d="M-23.4 -58.4 C-23.4 -79 -12.6 -88.4 0 -88.4 C12.6 -88.4 23.4 -79 23.4 -58.4' +
+    ' C23.4 -44 24.6 -30 22.4 -18.8 C13.6 -14.4 -13.6 -14.4 -22.4 -18.8' +
+    ' C-24.6 -30 -23.4 -44 -23.4 -58.4 Z" fill="' + hair + '"/>' +
+    '<path d="M-14.6 -79.8 C-8 -85.6 8 -85.6 14.6 -79.8" stroke="' + hairL + '" stroke-width="2.2" fill="none" stroke-linecap="round" opacity="0.5"/>' +
+    '<path d="M-18 -44 C-19.6 -34 -20 -26 -18.8 -19.6 M18 -44 C19.6 -34 20 -26 18.8 -19.6" stroke="#000" stroke-width="0.8" fill="none" opacity="0.16"/>';
+}
+
+/* 여캐 — 속눈썮 포인트 (눈 바깥쪽으로 살짝 치켜올림) */
+function charLash(p, x, y, dir, s) {
+  const k = s || 1;
+  const st = ' stroke="#241c2e" fill="none" stroke-linecap="round"';
+  p.push('<path d="M' + (x + dir * 3.4 * k).toFixed(2) + ' ' + (y - 4.8 * k).toFixed(2) +
+    ' q' + (dir * 3 * k).toFixed(2) + ' ' + (-0.6 * k).toFixed(2) + ' ' + (dir * 5 * k).toFixed(2) + ' ' + (-2 * k).toFixed(2) +
+    '" stroke-width="' + (1.35 * k).toFixed(2) + '"' + st + '/>');
+  p.push('<path d="M' + (x + dir * 4.6 * k).toFixed(2) + ' ' + (y - 2.2 * k).toFixed(2) +
+    ' q' + (dir * 2.6 * k).toFixed(2) + ' ' + (0.2 * k).toFixed(2) + ' ' + (dir * 4.6 * k).toFixed(2) + ' ' + (-0.4 * k).toFixed(2) +
+    '" stroke-width="' + (1.05 * k).toFixed(2) + '"' + st + '/>');
 }
 
 function charSparkle(x, y, r, op) {
@@ -3973,6 +4020,7 @@ function syncEditorState() {
     $all('[data-val]', group).forEach(function (b) { b.classList.toggle('active', d.character[key] === b.dataset.val); });
   });
   $all('#char-opts .color-row [data-val]').forEach(function (b) { b.classList.toggle('active', d.character.color === b.dataset.val); });
+  $all('#gender-toggle [data-gender]').forEach(function (b) { b.classList.toggle('active', d.character.gender === b.dataset.gender); });
   const cp = $('#char-preview');
   if (cp) cp.innerHTML = characterSVG(d.character);
 }
@@ -4030,6 +4078,10 @@ function renderEditSheet() {
     '<div class="sec-title">1 · 상자 스킨</div><div class="theme-grid" id="theme-grid"></div>' +
     '<div class="sec-title">2 · 배경 · 시간대</div><div class="bg-grid" id="bg-grid"></div>' +
     '<div class="sec-title">3 · 내 캐릭터</div>' +
+    '<div class="gender-toggle" id="gender-toggle" role="group" aria-label="캐릭터 성별 — 여캐 / 남캐">' +
+    '<button type="button" class="gender-btn" data-gender="f"><span class="gi">♀</span>여캐</button>' +
+    '<button type="button" class="gender-btn" data-gender="m"><span class="gi">♂</span>남캐</button>' +
+    '</div>' +
     '<div class="char-box"><div class="char-preview" id="char-preview"></div><div class="char-opts" id="char-opts"></div></div>' +
     '<div class="sec-title">4 · 소품 <span class="hint">고르고 → 빈 자리 탭</span></div><div class="prop-grid" id="prop-grid"></div>' +
     '<p class="hint" style="margin:7px 0 0">놓인 소품을 다시 누르면 치워져요. 상자 안 8자리까지 진열할 수 있어요.</p>' +
@@ -4044,6 +4096,11 @@ function renderEditSheet() {
   buildBgGrid();
   buildCharEditor();
   buildPropGrid();
+  $all('#gender-toggle [data-gender]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      applyDraftChange(function (d) { d.character.gender = b.dataset.gender; });
+    });
+  });
   const input = $('#status-input');
   input.value = state.draft.status;
   updateStatusCount();
