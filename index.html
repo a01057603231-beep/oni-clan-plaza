@@ -133,6 +133,16 @@ img,svg{display:block;max-width:100%}
 .bubble::after{content:"";position:absolute;left:50%;bottom:-4px;transform:translateX(-50%);
   width:0;height:0;border:5px solid transparent;border-top-color:rgba(255,255,255,.97);border-bottom:0}
 @keyframes bubblePop{from{opacity:0;transform:translateX(-50%) scale(.75) translateY(6px)}to{opacity:1;transform:translateX(-50%) scale(1) translateY(0)}}
+/* 한마디 전송 — 폴짝 (즉시 반응) */
+.actor.sayhop .char{animation:sayHop .62s cubic-bezier(.3,1.5,.5,1) both}
+@keyframes sayHop{
+  0%{transform:translateY(0) scale(1,1)}
+  20%{transform:translateY(-16%) scale(.95,1.07)}
+  42%{transform:translateY(0) scale(1.06,.94)}
+  62%{transform:translateY(-7%) scale(.99,1.02)}
+  82%{transform:translateY(0) scale(1.02,.99)}
+  100%{transform:translateY(0) scale(1,1)}
+}
 .emote{
   position:absolute;left:50%;bottom:100%;transform:translateX(-50%);
   font-size:28px;line-height:1;pointer-events:none;
@@ -2412,11 +2422,12 @@ const ENT = { sig: '', slots: {}, targets: [], built: false, ready: false };
 const mePos = { x: START_POS.x, y: START_POS.y, face: 1, moving: false, target: null };
 const cam = { x: START_POS.x, y: START_POS.y };
 const view = { w: 390, h: 844 };
-const CAM = { z: 1, tx: 0, ty: 0 };
+const CAM = { z: 1, tx: 0, ty: 0, wrote: false };
 const KEYS = new Set();
 let worldEl = null, camEl = null, entEl = null, meEl = null, meInner = null, meChar = null, meBubbleEl = null;
-let loopStarted = false, lastT = 0, nearTick = 0, saveTimer = null, hintGone = false;
+let loopStarted = false, lastT = 0, nearTick = 0, saveTimer = null, hintGone = false, meLastKey = '';
 let ME_BUBBLE = { text: '', until: 0 };
+let ME_BUBBLE_SHOWN = '\u0000';
 const NPCS = {};                 // id -> { hx, hy, x, y }
 
 /* ---------- 작은 도우미 ---------- */
@@ -3164,6 +3175,7 @@ function refreshMeActor() {
   const me = meMember();
   if (!me) { meEl.hidden = true; return; }
   meEl.hidden = false;
+  meLastKey = '';
   const nm = meEl.querySelector('#me-name');
   if (nm) nm.textContent = me.nickname + ' (나)';
   const key = me.id + '|' + JSON.stringify(sanitizeCharacter(me.character));
@@ -3176,8 +3188,29 @@ function refreshMeActor() {
 function updateMeBubble() {
   if (!meBubbleEl) return;
   const txt = (Date.now() < ME_BUBBLE.until) ? ME_BUBBLE.text : '';
+  if (txt === ME_BUBBLE_SHOWN) return;            /* 매 프레임 DOM 쓰기 방지 */
+  ME_BUBBLE_SHOWN = txt;
   if (txt) { meBubbleEl.textContent = txt; meBubbleEl.hidden = false; }
   else { meBubbleEl.hidden = true; meBubbleEl.textContent = ''; }
+}
+function popMeBubble() {
+  if (!meBubbleEl) return;
+  ME_BUBBLE_SHOWN = '\u0000';
+  updateMeBubble();
+  try {   /* 이미 떠 있던 말풍선도 다시 톡 튀게 */
+    meBubbleEl.style.animation = 'none';
+    void meBubbleEl.offsetWidth;
+    meBubbleEl.style.animation = '';
+  } catch (e) { /* 무시 */ }
+}
+let meHopTimer = null;
+function hopMe() {
+  if (!meEl) return;
+  meEl.classList.remove('sayhop');
+  void meEl.offsetWidth;
+  meEl.classList.add('sayhop');
+  if (meHopTimer) clearTimeout(meHopTimer);
+  meHopTimer = setTimeout(function () { if (meEl) meEl.classList.remove('sayhop'); }, 700);
 }
 
 /* ==========================================================================
@@ -3191,9 +3224,11 @@ function layoutView() {
   resizeSnow();
 }
 function applyCam() {
-  CAM.z = view.w < 520 ? 0.82 : 1;
-  CAM.tx = view.w / 2 - cam.x * CAM.z;
-  CAM.ty = view.h / 2 - cam.y * CAM.z;
+  const z = view.w < 520 ? 0.82 : 1;
+  const tx = view.w / 2 - cam.x * z;
+  const ty = view.h / 2 - cam.y * z;
+  if (camEl && CAM.wrote && CAM.z === z && Math.abs(tx - CAM.tx) < 0.15 && Math.abs(ty - CAM.ty) < 0.15) return;
+  CAM.z = z; CAM.tx = tx; CAM.ty = ty; CAM.wrote = true;
   if (camEl) camEl.style.transform = 'translate3d(' + CAM.tx.toFixed(1) + 'px,' + CAM.ty.toFixed(1) + 'px,0) scale(' + CAM.z + ')';
 }
 function clampCam() {
@@ -3203,6 +3238,9 @@ function clampCam() {
 }
 function updateMeEl() {
   if (!meEl || meEl.hidden) return;
+  const key = mePos.x.toFixed(2) + ',' + mePos.y.toFixed(2) + ',' + mePos.face;
+  if (key === meLastKey) return;                  /* 가만히 있을 땐 DOM 안 건드림 */
+  meLastKey = key;
   meEl.style.transform = 'translate3d(' + mePos.x.toFixed(1) + 'px,' + mePos.y.toFixed(1) + 'px,0)';
   meEl.style.zIndex = String(Math.round(mePos.y));
   if (meInner) meInner.style.transform = 'scale(' + depthScale(mePos.y).toFixed(3) + ') translate(-50%,-100%)';
@@ -4863,7 +4901,7 @@ function playTone(e, t) {
   const f = 440 * Math.pow(2, (e.m - 69) / 12);
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(0.2 * e.v, t + 0.018);
+  g.gain.exponentialRampToValueAtTime(0.3 * e.v, t + 0.018);
   g.gain.exponentialRampToValueAtTime(0.0006, t + dur + 0.35);
   const o = ctx.createOscillator();
   o.type = e.k === 'bass' ? 'sine' : 'triangle';
@@ -4877,7 +4915,7 @@ function playTone(e, t) {
     o2.type = 'sine';
     o2.frequency.setValueAtTime(f * 2.004, t);
     g2.gain.setValueAtTime(0.0001, t);
-    g2.gain.exponentialRampToValueAtTime(0.045 * e.v, t + 0.012);
+    g2.gain.exponentialRampToValueAtTime(0.06 * e.v, t + 0.012);
     g2.gain.exponentialRampToValueAtTime(0.0004, t + 0.55);
     o2.connect(g2);
     g2.connect(out);
@@ -4887,6 +4925,8 @@ function playTone(e, t) {
 }
 function bgmTick() {
   if (!BGM.on || !BGM.ctx) return;
+  /* 브라우저가 오디오를 다시 잠갔으면 조용히 깨운다 */
+  if (BGM.ctx.state === 'suspended' && BGM.ctx.resume) { try { BGM.ctx.resume(); } catch (e) { /* 무시 */ } }
   const spb = 60 / BGM.tempo;
   const horizon = BGM.ctx.currentTime + 1.0;
   let guard = 0;
@@ -4903,6 +4943,18 @@ function bgmTick() {
     try { playTone(e, t); } catch (err) { /* 무시 */ }
   }
 }
+/* 무음 버퍼 한 번 재생 — iOS/안드로이드에서 오디오 잠금을 확실히 푸는 용도 */
+function unlockAudioCtx(ctx) {
+  try {
+    const buf = ctx.createBuffer(1, 1, 22050);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    src.start(0);
+  } catch (e) { /* 무시 */ }
+}
+const BGM_VOL = 0.9;        /* 최종 볼륨 — 폰 스피커에서도 또렷하게 */
+const BGM_FADE = 0.25;      /* 페이드인 0.25초 — 누르자마자 들리게 */
 function startBGM() {
   try {
     if (!BGM.ctx) {
@@ -4913,21 +4965,23 @@ function startBGM() {
       BGM.master.gain.value = 0.0001;
       const lp = BGM.ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.value = 3600;
+      lp.frequency.value = 4800;
       BGM.master.connect(lp);
       lp.connect(BGM.ctx.destination);
       const seq = carolEvents();
       BGM.ev = seq.ev;
       BGM.total = seq.total;
+      unlockAudioCtx(BGM.ctx);
     }
-    if (BGM.ctx.state === 'suspended') BGM.ctx.resume();
+    /* 사용자 제스처 안에서 동기적으로 바로 재생 상태로 */
+    if (BGM.ctx.state === 'suspended' && BGM.ctx.resume) { try { BGM.ctx.resume(); } catch (e) { /* 무시 */ } }
     BGM.on = true;
     BGM.i = 0;
-    BGM.start = BGM.ctx.currentTime + 0.2;
+    BGM.start = BGM.ctx.currentTime + 0.03;
     const now = BGM.ctx.currentTime;
     BGM.master.gain.cancelScheduledValues(now);
     BGM.master.gain.setValueAtTime(0.0001, now);
-    BGM.master.gain.linearRampToValueAtTime(0.5, now + 2.6);
+    BGM.master.gain.linearRampToValueAtTime(BGM_VOL, now + BGM_FADE);
     if (BGM.timer) clearInterval(BGM.timer);
     BGM.timer = setInterval(bgmTick, 250);
     bgmTick();
@@ -4963,12 +5017,26 @@ function toggleBGM() {
   if (BGM.on) { stopBGM(); writeLS(BGM_LS, '1'); }
   else { const ok = startBGM(); writeLS(BGM_LS, ok ? '0' : '1'); }
 }
+const BGM_PREF_VER = 'oni_carol_pref_ver';
+function migrateBgmPref() {
+  /* 예전 버전에서 '꺼짐'으로 남은 값은 한 번만 되돌려서 기본 ON 으로 시작 */
+  try {
+    if (readLS(BGM_PREF_VER) === '2') return;
+    writeLS(BGM_PREF_VER, '2');
+    if (readLS(BGM_LS) === '1') writeLS(BGM_LS, '0');
+  } catch (e) { /* 무시 */ }
+}
 let AUDIO_ARMED = false;
 function armAudio() {
+  /* 이미 켜져 있으면: 브라우저가 잠근 오디오를 매 제스처마다 다시 깨운다 */
+  if (BGM.ctx) {
+    if (BGM.ctx.state === 'suspended' && BGM.ctx.resume) { try { BGM.ctx.resume(); } catch (e) { /* 무시 */ } }
+    if (BGM.on) { AUDIO_ARMED = true; return; }
+  }
   if (AUDIO_ARMED) return;
   AUDIO_ARMED = true;
   if (readLS(BGM_LS) === '1') { renderBgmBtn(); return; }
-  startBGM();
+  if (!startBGM()) AUDIO_ARMED = false;   /* 실패하면 다음 터치에서 바로 다시 시도 */
 }
 
 /* ==========================================================================
@@ -5035,16 +5103,23 @@ function sayInWorld(text) {
   if (!me) { toast('먼저 닉네임을 정해 주세요 🙂', 'warn'); openWho(); return; }
   const msg = String(text || '').trim().slice(0, 40);
   if (!msg) return;
-  Store.addBoard(me.nickname, msg, false).then(function () {
-    ME_BUBBLE = { text: msg, until: Date.now() + STAGE_BUBBLE_MS };
-    updateMeBubble();
-    ENT.sig = '';
-    renderAll();
-    showEmote('💬');
-    toast('광장에 한마디 남겼어요 💬', 'good');
-  }).catch(function (err) {
-    toast('한마디를 남기지 못했어요: ' + (err && err.message ? err.message : err), 'warn');
+
+  reactSay(msg);                                   /* ① 누르자마자 0ms 반응 */
+  try { if (state.sheet === 'say') closeSheet(); } catch (e) { /* 무시 */ }
+
+  /* ② 저장은 백그라운드 — 실패했을 때만 안내 */
+  Store.addBoard(me.nickname, msg, false).catch(function (err) {
+    toast('한마디를 저장하지 못했어요: ' + (err && err.message ? err.message : err), 'warn');
   });
+}
+
+/* 내 캐릭터 머리 위에 말풍선 + 폴짝 — 서버 응답을 기다리지 않는다 */
+function reactSay(msg) {
+  if (!meEl) { ENT.sig = ''; renderAll(); }
+  ME_BUBBLE = { text: String(msg || '').slice(0, 40), until: Date.now() + STAGE_BUBBLE_MS };
+  popMeBubble();
+  hopMe();
+  showEmote('💬');
 }
 function submitBoard() {
   const me = meMember();
@@ -5054,15 +5129,26 @@ function submitBoard() {
   if (!msg) return;
   const noticeBox = $('#board-notice');
   const isNotice = !!(noticeBox && noticeBox.checked && me.role === 'leader');
+
+  /* ① 입력창·목록·머리 위 말풍선은 바로바로 */
+  input.value = '';
+  if (noticeBox) noticeBox.checked = false;
+  const tmpId = 'tmp' + Date.now();
+  Store.data.board.push({
+    id: tmpId, tmp: true, writer: me.nickname, message: msg.slice(0, 100),
+    is_notice: isNotice, created_at: new Date().toISOString()
+  });
+  renderBoardSheet();
+  reactSay(msg.slice(0, 40));
+
+  /* ② 서버 저장은 뒤에서 */
   Store.addBoard(me.nickname, msg.slice(0, 100), isNotice).then(function () {
-    input.value = '';
-    if (noticeBox) noticeBox.checked = false;
-    ME_BUBBLE = { text: msg.slice(0, 40), until: Date.now() + STAGE_BUBBLE_MS };
-    ENT.sig = '';
-    toast(isNotice ? '공지를 올렸어요 📌' : '한 줄 남겼어요 💬', 'good');
+    Store.data.board = Store.data.board.filter(function (p) { return p.id !== tmpId; });
     renderBoardSheet();
-    renderAll();
+    toast(isNotice ? '공지를 올렸어요 📌' : '한 줄 남겼어요 💬', 'good');
   }).catch(function (err) {
+    Store.data.board = Store.data.board.filter(function (p) { return p.id !== tmpId; });
+    renderBoardSheet();
     toast('전송하지 못했어요: ' + (err && err.message ? err.message : err), 'warn');
   });
 }
@@ -5289,6 +5375,11 @@ function bindEvents() {
     if (e.target && e.target.closest && e.target.closest('#bgm-btn')) return;
     armAudio();
   }, true);
+  /* 포인터 이벤트가 없는 예전 브라우저 대비 */
+  document.addEventListener('touchstart', function (e) {
+    if (e.target && e.target.closest && e.target.closest('#bgm-btn')) return;
+    armAudio();
+  }, { capture: true, passive: true });
 
   /* 키보드 (PC 보조) */
   window.addEventListener('keydown', function (e) {
@@ -5395,7 +5486,6 @@ function startPolling() {
     else if (ticks % 5 === 0) job = Store.refreshLight(true);
     else job = Store.refreshLight(false);
     job.then(function () {
-      ENT.sig = '';
       renderAll();
     }).catch(function (err) {
       LIVE_NOTE = err && err.message ? err.message : String(err);
@@ -5419,6 +5509,7 @@ function buildWorld() {
 }
 
 function boot() {
+  migrateBgmPref();
   $('#who-hero').innerHTML = whoHeroSVG();
   buildWorld();
   bindEvents();
