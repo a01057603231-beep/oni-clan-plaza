@@ -2407,7 +2407,7 @@ function itemSVG(id) {
 const charCache = {};
 function characterBody(raw) {
   const c = sanitizeCharacter(raw);
-  const key = c.hat + '|' + c.outfit + '|' + c.face + '|' + c.item + '|' + c.color;
+  const key = c.gender + '|' + c.hat + '|' + c.outfit + '|' + c.face + '|' + c.item + '|' + c.color;
   let out = charCache[key];
   if (!out) { out = characterGroup(c); charCache[key] = out; }
   return out;
